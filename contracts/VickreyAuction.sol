@@ -122,6 +122,7 @@ contract VickreyAuction is Auction {
         require(commitments[auctionId][msg.sender] != bytes32(0), "The sender hadn't commited during commiting phase");
         bytes32 check = keccak256(abi.encodePacked(bidAmount, salt));
         require(check == commitments[auctionId][msg.sender], 'Invalid reveal');
+        delete commitments[auctionId][msg.sender]; // A commitment can be revealed only once
         bids[auctionId][msg.sender] = bidAmount;
         uint256 highestBid = bids[auctionId][auction.winner];
         receiveERC20(auction.biddingToken, msg.sender, bidAmount);

@@ -217,6 +217,30 @@ describe('VickreyAuction', function () {
             // Try to withdraw before reveal phase ends
             await expect(vickreyAuction.connect(bidder1).claim(auctionId)).to.be.revertedWith('Auction has not ended yet');
         });
+
+        it('does not allow revealing the same bid twice', async function () {
+            const bid1 = ethers.parseEther('5');
+            const bid2 = ethers.parseEther('7');
+            const salt1 = ethers.randomBytes(32);
+            const salt2 = ethers.randomBytes(32);
+            const commitment1 = ethers.solidityPackedKeccak256(['uint256', 'bytes32'], [bid1, salt1]);
+            const commitment2 = ethers.solidityPackedKeccak256(['uint256', 'bytes32'], [bid2, salt2]);
+            await vickreyAuction.connect(bidder1).commitBid(auctionId, commitment1, { value: fees });
+            await vickreyAuction.connect(bidder2).commitBid(auctionId, commitment2, { value: fees });
+
+            await ethers.provider.send('evm_increaseTime', [bidCommitDuration + 1]);
+            await ethers.provider.send('evm_mine', []);
+            await biddingToken.connect(bidder1).approve(vickreyAuction.getAddress(), bid1 * 2n);
+            await biddingToken.connect(bidder2).approve(vickreyAuction.getAddress(), bid2);
+
+            await vickreyAuction.connect(bidder1).revealBid(auctionId, bid1, salt1);
+            await expect(vickreyAuction.connect(bidder1).revealBid(auctionId, bid1, salt1)).to.be.revertedWith("The sender hadn't commited during commiting phase");
+
+            // The other bidder's commit fee is still there, so their reveal works
+            expect((await vickreyAuction.auctions(auctionId)).accumulatedCommitFee).to.equal(fees);
+            await vickreyAuction.connect(bidder2).revealBid(auctionId, bid2, salt2);
+            expect((await vickreyAuction.auctions(auctionId)).accumulatedCommitFee).to.equal(0);
+        });
     });
 
     describe('Auction Cancellation', function () {
